@@ -1,27 +1,64 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Opening short link…</title></head>
-<body style="font:16px system-ui,sans-serif;background:#f8fafc;color:#111827;display:grid;min-height:90vh;place-items:center">
-  <main style="text-align:center;padding:24px"><h2>Opening your link…</h2><p id="status">Please wait.</p></main>
-  <script src="config.js"></script>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opening LinkLite...</title>
+</head>
+<body>
+  <h2>Opening your link...</h2>
+  <p id="status">Please wait...</p>
+
+  <script src="/config.js"></script>
   <script>
     (function () {
-      const code = decodeURIComponent(location.pathname.replace(/^\\/+|\\/+$/g, ""));
+      const code = decodeURIComponent(
+        location.pathname.replace(/^\/+|\/+$/g, "")
+      );
+
       const status = document.getElementById("status");
-      if (!code || code === "404.html" || code === "admin.html") {
-        status.textContent = "This page could not be found.";
+      const api = window.LL_CONFIG && window.LL_CONFIG.API_URL;
+
+      if (!code || !api || !api.startsWith("https://script.google.com/")) {
+        status.textContent = "Configuration error.";
         return;
       }
-      const callback = "ll_" + Math.random().toString(36).slice(2);
+
+      const callback = "linklite_" +
+        Math.random().toString(36).slice(2);
+
       const script = document.createElement("script");
-      const timer = setTimeout(() => { status.textContent = "Could not find this short link. It may be inactive."; script.remove(); }, 12000);
+
+      const timer = setTimeout(function () {
+        delete window[callback];
+        script.remove();
+        status.textContent = "Request timed out. Please try again.";
+      }, 15000);
+
       window[callback] = function (result) {
-        clearTimeout(timer); delete window[callback]; script.remove();
-        if (result && result.ok && result.url) location.replace(result.url);
-        else status.textContent = (result && result.error) || "This short link is not available.";
+        clearTimeout(timer);
+        delete window[callback];
+        script.remove();
+
+        if (result && result.ok && result.url) {
+          location.replace(result.url);
+        } else {
+          status.textContent =
+            result.error || "Short link not found.";
+        }
       };
-      script.onerror = function () { clearTimeout(timer); status.textContent = "Unable to connect. Please try again."; };
-      script.src = LL_CONFIG.API_URL + "?action=resolve&code=" + encodeURIComponent(code) + "&callback=" + callback;
+
+      script.onerror = function () {
+        clearTimeout(timer);
+        status.textContent = "Unable to connect to server.";
+      };
+
+      script.src = api +
+        "?action=resolve&code=" +
+        encodeURIComponent(code) +
+        "&callback=" + callback;
+
       document.body.appendChild(script);
     })();
   </script>
