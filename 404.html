@@ -3,296 +3,174 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f8fafc">
-    <title>Opening LinkLite...</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Redirecting...</title>
+
+    <!-- Preconnect for faster API connection -->
+    <link rel="preconnect" href="https://script.google.com">
+    <link rel="preconnect" href="https://script.googleusercontent.com">
+
+    <!-- Load config immediately -->
+    <script src="/linkshortner/config.js"></script>
 
     <style>
-        * {
-            box-sizing: border-box;
-        }
-
         body {
             margin: 0;
-            min-height: 100vh;
+            background: #fff;
+            font-family: Arial, sans-serif;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #f8fafc;
-            color: #111827;
-            font-family: Arial, sans-serif;
-            padding: 20px;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 430px;
-            padding: 40px 25px;
+            min-height: 100vh;
             text-align: center;
-            background: white;
-            border: 1px solid #e5e7eb;
-            border-radius: 18px;
-            box-shadow: 0 15px 40px rgba(0,0,0,0.05);
-        }
-
-        .logo {
-            width: 55px;
-            height: 55px;
-            display: grid;
-            place-items: center;
-            margin: 0 auto 20px;
-            border-radius: 14px;
-            background: #eff6ff;
-            color: #2563eb;
-            font-size: 30px;
-            font-weight: bold;
-        }
-
-        h1 {
-            font-size: 25px;
-            margin: 0 0 12px;
-        }
-
-        p {
-            color: #64748b;
-            font-size: 14px;
-            line-height: 1.6;
         }
 
         #status {
-            margin-top: 20px;
             color: #2563eb;
-            font-weight: 600;
-        }
-
-        .loader {
-            width: 32px;
-            height: 32px;
-            margin: 20px auto;
-            border: 3px solid #dbeafe;
-            border-top-color: #2563eb;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        .home-link {
-            display: inline-block;
-            margin-top: 15px;
-            color: #2563eb;
-            text-decoration: none;
-            font-size: 14px;
-            font-weight: 600;
-        }
-
-        .hidden {
-            display: none;
+            font-size: 15px;
         }
     </style>
 </head>
 
 <body>
 
-    <div class="container">
+<p id="status">Redirecting...</p>
 
-        <div class="logo">↗</div>
+<script>
+(function () {
 
-        <h1>Opening your link...</h1>
+    "use strict";
 
-        <p>
-            Please wait while we redirect you
-            to your destination.
-        </p>
+    const status = document.getElementById("status");
 
-        <div class="loader" id="loader"></div>
+    const BASE_PATH = "/linkshortner/";
 
-        <p id="status">Connecting to LinkLite...</p>
+    // Get short code
+    const path = location.pathname;
 
-        <a
-            class="home-link hidden"
-            id="home-link"
-            href="/linkshortner/"
-        >
-            Go to homepage →
-        </a>
+    let code = path.startsWith(BASE_PATH)
+        ? path.substring(BASE_PATH.length)
+        : "";
 
-    </div>
+    code = decodeURIComponent(code)
+        .replace(/^\/+|\/+$/g, "");
 
-    <!-- Load LinkLite configuration -->
-    <script src="/linkshortner/config.js"></script>
+    // Validate short code
+    if (!code || code.includes("/")) {
+        status.textContent = "Invalid short link.";
+        return;
+    }
 
-    <script>
-    (function () {
+    // Get API URL
+    const config = window.LL_CONFIG;
 
-        "use strict";
+    if (!config || !config.API_URL) {
+        status.textContent = "Configuration error.";
+        return;
+    }
 
-        // Website base path
-        const BASE_PATH = "/linkshortner/";
+    const API = config.API_URL;
 
-        const status = document.getElementById("status");
-        const loader = document.getElementById("loader");
-        const homeLink = document.getElementById("home-link");
+    if (
+        !API.startsWith("https://script.google.com/") ||
+        !API.endsWith("/exec")
+    ) {
+        status.textContent = "Invalid API URL.";
+        return;
+    }
 
-        // Get requested pathname
-        const pathname = window.location.pathname;
+    // Generate callback
+    const callback = "ll_" +
+        Math.random().toString(36).substring(2);
 
-        // Remove website base path
-        let code = pathname.startsWith(BASE_PATH)
-            ? pathname.substring(BASE_PATH.length)
-            : "";
+    const script = document.createElement("script");
 
-        code = decodeURIComponent(code)
-            .replace(/^\/+|\/+$/g, "");
+    let completed = false;
 
-        // Show error helper
-        function showError(message) {
+    function cleanup() {
+        completed = true;
+        clearTimeout(timer);
+        delete window[callback];
+        script.remove();
+    }
 
-            loader.classList.add("hidden");
+    // No intentional redirect delay
+    const timer = setTimeout(function () {
 
-            status.textContent = message;
+        if (completed) return;
 
-            homeLink.classList.remove("hidden");
+        cleanup();
 
-        }
+        status.textContent = "Server is taking too long. Try again.";
 
-        // Homepage or direct 404 page test
-        if (!code || code === "404.html") {
+    }, 15000);
 
-            showError("No short link was provided.");
+    // Receive response
+    window[callback] = function (data) {
 
-            return;
+        if (completed) return;
 
-        }
+        cleanup();
 
-        // Check configuration
         if (
-            !window.LL_CONFIG ||
-            !window.LL_CONFIG.API_URL
+            data &&
+            data.ok === true &&
+            typeof data.url === "string"
         ) {
 
-            showError("Configuration error. Check config.js.");
+            try {
+                const destination = new URL(data.url);
 
-            return;
+                if (
+                    destination.protocol !== "https:" &&
+                    destination.protocol !== "http:"
+                ) {
+                    status.textContent = "Invalid destination URL.";
+                    return;
+                }
 
-        }
+                // INSTANT REDIRECT AFTER RESPONSE
+                location.replace(destination.href);
 
-        const API_URL = window.LL_CONFIG.API_URL;
+            } catch (e) {
 
-        // Validate API URL
-        if (
-            !API_URL.startsWith(
-                "https://script.google.com/macros/s/"
-            ) ||
-            !API_URL.endsWith("/exec")
-        ) {
-
-            showError("Invalid Google Apps Script API URL.");
-
-            return;
-
-        }
-
-        status.textContent = "Finding your destination...";
-
-        // JSONP callback
-        const callback =
-            "linklite_" +
-            Math.random().toString(36).substring(2);
-
-        const script = document.createElement("script");
-
-        let finished = false;
-
-        // Cleanup
-        function cleanup() {
-
-            finished = true;
-
-            clearTimeout(timeout);
-
-            delete window[callback];
-
-            script.remove();
-
-        }
-
-        // Timeout
-        const timeout = setTimeout(function () {
-
-            if (finished) return;
-
-            cleanup();
-
-            showError(
-                "Server timeout. Please try again."
-            );
-
-        }, 20000);
-
-        // Receive API response
-        window[callback] = function (result) {
-
-            if (finished) return;
-
-            cleanup();
-
-            if (
-                result &&
-                result.ok === true &&
-                result.url
-            ) {
-
-                status.textContent = "Redirecting...";
-
-                window.location.replace(result.url);
-
-            } else {
-
-                showError(
-                    result && result.error
-                        ? result.error
-                        : "Short link not found."
-                );
+                status.textContent = "Invalid destination URL.";
 
             }
 
-        };
+        } else {
 
-        // API error
-        script.onerror = function () {
+            status.textContent =
+                data && data.error
+                    ? data.error
+                    : "Short link not found.";
 
-            if (finished) return;
+        }
+    };
 
-            cleanup();
+    script.onerror = function () {
 
-            showError(
-                "Unable to connect to LinkLite server."
-            );
+        if (completed) return;
 
-        };
+        cleanup();
 
-        // Request Google Apps Script
-        const params = new URLSearchParams({
+        status.textContent = "Connection failed.";
 
-            action: "resolve",
+    };
 
-            code: code,
+    // Send request immediately
+    script.async = true;
 
-            callback: callback
+    script.src = API +
+        "?action=resolve" +
+        "&code=" + encodeURIComponent(code) +
+        "&callback=" + encodeURIComponent(callback);
 
-        });
+    document.head.appendChild(script);
 
-        script.src = API_URL + "?" + params.toString();
-
-        document.body.appendChild(script);
-
-    })();
-    </script>
+})();
+</script>
 
 </body>
 </html>
